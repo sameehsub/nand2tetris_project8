@@ -8,8 +8,6 @@ Unported [License](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 import typing
 import os
 
-from Parser import Parser
-
 
 
 class CodeWriter:
@@ -60,7 +58,7 @@ class CodeWriter:
         Args:
             command (str): an arithmetic command.
         """
-        n = self.comparison_counter
+        n = f"{self.filename}_{self.comparison_counter}"
 
         dictionary = {
         "add": "@SP\nAM=M-1\nD=M\nA=A-1\nM=D+M\n",
@@ -270,8 +268,6 @@ class CodeWriter:
                 )
             
 
-
-
     def write_label(self, label: str) -> None:
         """Writes assembly code that affects the label command. 
         Let "Xxx.foo" be a function within the file Xxx.vm. The handling of
@@ -349,47 +345,110 @@ class CodeWriter:
             self.write_push_pop("C_PUSH", "constant", 0)
     
     def write_call(self, function_name: str, n_args: int) -> None:
-        """Writes assembly code that affects the call command. 
-        Let "Xxx.foo" be a function within the file Xxx.vm.
-        The handling of each "call" command within Xxx.foo's code generates and
-        injects a symbol "Xxx.foo$ret.i" into the assembly code stream, where
-        "i" is a running integer (one such symbol is generated for each "call"
-        command within "Xxx.foo").
-        This symbol is used to mark the return address within the caller's 
-        code. In the subsequent assembly process, the assembler translates this
-        symbol into the physical memory address of the command immediately
-        following the "call" command.
+        return_label = f"{self.current_function}$ret.{self.call_counter}"
+        self.call_counter += 1
 
-        Args:
-            function_name (str): the name of the function to call.
-            n_args (int): the number of arguments of the function.
-        """
-        # This is irrelevant for project 7,
-        # you will implement this in project 8!
-        # The pseudo-code of "call function_name n_args" is:
-        # push return_address   // generates a label and pushes it to the stack
-        # push LCL              // saves LCL of the caller
-        # push ARG              // saves ARG of the caller
-        # push THIS             // saves THIS of the caller
-        # push THAT             // saves THAT of the caller
-        # ARG = SP-5-n_args     // repositions ARG
-        # LCL = SP              // repositions LCL
-        # goto function_name    // transfers control to the callee
-        # (return_address)      // injects the return address label into the code
-        pass
-    
+        # Push the return address.
+        self.output_stream.write(
+            f"@{return_label}\n"
+            "D=A\n"
+            "@SP\n"
+            "A=M\n"
+            "M=D\n"
+            "@SP\n"
+            "M=M+1\n"
+        )
+
+        # Save the caller's four pointers.
+        for segment in ("LCL", "ARG", "THIS", "THAT"):
+            self.output_stream.write(
+                f"@{segment}\n"
+                "D=M\n"
+                "@SP\n"
+                "A=M\n"
+                "M=D\n"
+                "@SP\n"
+                "M=M+1\n"
+            )
+
+        self.output_stream.write(
+            "@SP\n"
+            "D=M\n"
+            "@5\n"
+            "D=D-A\n"
+            f"@{n_args}\n"
+            "D=D-A\n"
+            "@ARG\n"
+            "M=D\n"
+
+            "@SP\n"
+            "D=M\n"
+            "@LCL\n"
+            "M=D\n"
+
+            f"@{function_name}\n"
+            "0;JMP\n"
+            f"({return_label})\n"
+        )
+        return 
+
     def write_return(self) -> None:
-        """Writes assembly code that affects the return command."""
-        # This is irrelevant for project 7,
-        # you will implement this in project 8!
-        # The pseudo-code of "return" is:
-        # frame = LCL                   // frame is a temporary variable
-        # return_address = *(frame-5)   // puts the return address in a temp var
-        # *ARG = pop()                  // repositions the return value for the caller
-        # SP = ARG + 1                  // repositions SP for the caller
-        # THAT = *(frame-1)             // restores THAT for the caller
-        # THIS = *(frame-2)             // restores THIS for the caller
-        # ARG = *(frame-3)              // restores ARG for the caller
-        # LCL = *(frame-4)              // restores LCL for the caller
-        # goto return_address           // go to the return address
-        pass
+            """Writes assembly code that affects the return command."""
+            # This is irrelevant for project 7,
+            # you will implement this in project 8!
+            # The pseudo-code of "return" is:
+            # frame = LCL                   // frame is a temporary variable
+            # return_address = *(frame-5)   // puts the return address in a temp var
+            # *ARG = pop()                  // repositions the return value for the caller
+            # SP = ARG + 1                  // repositions SP for the caller
+            # THAT = *(frame-1)             // restores THAT for the caller
+            # THIS = *(frame-2)             // restores THIS for the caller
+            # ARG = *(frame-3)              // restores ARG for the caller
+            # LCL = *(frame-4)              // restores LCL for the caller
+            # goto return_address           // go to the return address
+            self.output_stream.write(
+            # frame = LCL
+            "@LCL\n"
+            "D=M\n"
+            "@R13\n"
+            "M=D\n"
+
+            # return_address = *(frame - 5)
+            "@5\n"
+            "D=A\n"
+            "@R13\n"
+            "A=M-D\n"
+            "D=M\n"
+            "@R14\n"
+            "M=D\n"
+
+            # *ARG = top stack value
+            "@SP\n"
+            "A=M-1\n"
+            "D=M\n"
+            "@ARG\n"
+            "A=M\n"
+            "M=D\n"
+
+            # SP = ARG + 1
+            "@ARG\n"
+            "D=M+1\n"
+            "@SP\n"
+            "M=D\n"
+        )
+
+            for segment in ["THAT", "THIS", "ARG", "LCL"]:
+                self.output_stream.write(
+                    "@R13\n"
+                    "AM=M-1\n"
+                    "D=M\n"
+                    f"@{segment}\n"
+                    "M=D\n"
+                )
+
+            # Jump to the saved return address.
+            self.output_stream.write(
+                "@R14\n"
+                "A=M\n"
+                "0;JMP\n"
+            )
