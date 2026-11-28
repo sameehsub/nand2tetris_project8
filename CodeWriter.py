@@ -8,9 +8,6 @@ Unported [License](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 import typing
 import os
 
-from click import command
-
-
 from Parser import Parser
 
 
@@ -28,9 +25,11 @@ class CodeWriter:
         # Note that you can write to output_stream like so:
         # output_stream.write("Hello world! \n")
         self.output_stream = output_stream
+        self.current_function = ""
         self.filename = ""
         self.comparison_counter = 0
-        pass
+        self.call_counter = 0
+        
 
     def set_file_name(self, filename: str) -> None:
         """Informs the code writer that the translation of a new VM file is 
@@ -49,7 +48,7 @@ class CodeWriter:
         # to filenames and paths, you are advised to parse the filename in
         # the function "translate_file" in Main.py using python's os library,
         # For example, using code similar to:
-        self.input_filename, input_extension = os.path.splitext(os.path.basename(filename))
+        self.filename, _ = os.path.splitext(os.path.basename(filename))
         return
 
     def write_arithmetic(self, command: str) -> None:
@@ -284,9 +283,9 @@ class CodeWriter:
         Args:
             label (str): the label to write.
         """
-        # This is irrelevant for project 7,
-        # you will implement this in project 8!
-        pass
+        
+        final_label = f"{self.current_function}${label}" if self.current_function else label
+        self.output_stream.write(f"({final_label})\n")
     
     def write_goto(self, label: str) -> None:
         """Writes assembly code that affects the goto command.
@@ -296,7 +295,10 @@ class CodeWriter:
         """
         # This is irrelevant for project 7,
         # you will implement this in project 8!
-        pass
+        final_label = f"{self.current_function}${label}" if self.current_function else label
+        self.output_stream.write(
+            f"@{final_label}\n"
+            "0;JMP\n")
     
     def write_if(self, label: str) -> None:
         """Writes assembly code that affects the if-goto command. 
@@ -304,9 +306,24 @@ class CodeWriter:
         Args:
             label (str): the label to go to.
         """
-        # This is irrelevant for project 7,
-        # you will implement this in project 8!
-        pass
+        final_label = f"{self.current_function}${label}" if self.current_function else label
+        self.output_stream.write(
+            "@SP\n"
+            "M=M-1\n"
+            "A=M\n"
+            "D=M\n"
+            f"@{final_label}\n"
+            "D;JNE\n"
+        )
+
+    def write_init(self) -> None:
+        self.output_stream.write(
+            "@256\n"
+            "D=A\n"
+            "@SP\n"
+            "M=D\n"
+        )
+        self.write_call("Sys.init", 0)
     
     def write_function(self, function_name: str, n_vars: int) -> None:
         """Writes assembly code that affects the function command. 
@@ -326,7 +343,10 @@ class CodeWriter:
         # (function_name)       // injects a function entry label into the code
         # repeat n_vars times:  // n_vars = number of local variables
         #   push constant 0     // initializes the local variables to 0
-        pass
+        self.current_function = function_name
+        self.output_stream.write(f"({function_name})\n")
+        for _ in range(n_vars):
+            self.write_push_pop("C_PUSH", "constant", 0)
     
     def write_call(self, function_name: str, n_args: int) -> None:
         """Writes assembly code that affects the call command. 
