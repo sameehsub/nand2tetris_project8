@@ -71,7 +71,16 @@ if "__main__" == __name__:
         files_to_translate = [argument_path]
         output_path, extension = os.path.splitext(argument_path)
     output_path += ".asm"
-    bootstrap = True
+
+
+    bootstrap = False
+    for path in files_to_translate:
+        if path.lower().endswith(".vm"):
+            with open(path, 'r') as f:
+                if any(line.split("//")[0].strip().startswith("function Sys.init") for line in f):
+                    bootstrap = True
+                    break
+
     with open(output_path, 'w') as output_file:
         for input_path in files_to_translate:
             filename, extension = os.path.splitext(input_path)
